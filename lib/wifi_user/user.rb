@@ -17,8 +17,6 @@ class WifiUser::User < Sequel::Model(:userdetails)
     contact&.start_with? "+"
   end
 
-private
-
   def random_username
     username = generate_username
 
@@ -27,11 +25,21 @@ private
     username
   end
 
+  def password_from_word_list
+    WORD_LIST.sample(3).map(&:capitalize).join
+  end
+
   def generate_username
     (0...USERNAME_LENGTH).map { CHARACTER_LIST[rand(CHARACTER_LIST.count)] }.join
   end
 
-  def password_from_word_list
-    WORD_LIST.sample(3).map(&:capitalize).join
+  # Class-level generators for the atomic insert path (insert_ignore), which
+  # bypasses before_create.
+  def self.random_username
+    new.random_username
+  end
+
+  def self.random_password
+    new.password_from_word_list
   end
 end

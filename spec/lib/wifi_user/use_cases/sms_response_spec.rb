@@ -75,6 +75,33 @@ describe WifiUser::UseCase::SmsResponse do
     end
   end
 
+  context "concurrent notifications for the same number" do
+    let(:phone_number) { "+447700900009" }
+
+    # Stub the network call so the test is deterministic under concurrency
+    # (RSpec mock doubles are not safe to call from multiple threads).
+    before do
+      allow(WifiUser::SMSSender).to receive(:send_signup_instructions).and_return(:ok)
+    end
+
+    it "creates a single user regardless of how many notifications arrive" do
+      # Release all threads at once so they overlap and race for the same
+      # number, exercising the concurrency the deadlock came from.
+      barrier = Queue.new
+      8.times { barrier.push(1) }
+      threads = 8.times.map do
+        Thread.new do
+          barrier.pop
+          subject.execute(contact: phone_number, sms_content: "Go")
+        end
+      end
+      threads.each(&:join)
+
+      expect(WifiUser::User.count).to eq(1)
+      expect(WifiUser::User.find(contact: phone_number)).to_not be nil
+    end
+  end
+
   context "With Notifications::Client::BadRequestError" do
     let(:phone_number) { "+447700900003" }
 
